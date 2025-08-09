@@ -1,0 +1,45 @@
+p value: pre_vs_post = 0.00082
+F value = 12.72733
+
+
+
+
+
+
+
+
+<strong>Linear mixed-effects model fit by ML</strong>
+
+<strong>Model information:</strong>
+    Number of observations              51
+    Fixed effects coefficients           2
+    Random effects coefficients          4
+    Covariance parameters                2
+
+<strong>Formula:</strong>
+    value ~ 1 + phase + (1 | mouse)
+
+<strong>Model fit statistics:</strong>
+    AIC        BIC       LogLikelihood    Deviance
+    -429.93    -422.2    218.96           -437.93 
+
+<strong>Fixed effects coefficients (95% CIs):</strong>
+    Name                   Estimate      SE           tStat      DF    pValue        Lower         Upper    
+    {'(Intercept)'}        -0.0060135    0.0011592    -5.1875    49     4.054e-06    -0.0083431    -0.003684
+    {'phase_post' }         0.0030998    0.0008689     3.5675    49    0.00081719     0.0013537    0.0048459
+
+<strong>Random effects covariance parameters (95% CIs):</strong>
+Group: mouse (4 Levels)
+    Name1                  Name2                  Type           Estimate     Lower         Upper    
+    {'(Intercept)'}        {'(Intercept)'}        {'std'}        0.0019724    0.00084161    0.0046226
+
+Group: Error
+    Name               Estimate     Lower        Upper    
+    {'Res Std'}        0.0030836    0.0025191    0.0037747
+
+  
+
+
+
+
+

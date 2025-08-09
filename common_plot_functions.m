@@ -866,7 +866,161 @@
                 diff_struct.ranksum_p = this_ranksum_p';
             end
         end
-        
+
+        function gradient_test_single(cf,plot_tag,plot_phase_comps,mouse_names,phase_tags,phase_names_tags,save_name,varargin)
+            % plot_tag = ["tas_normal","tas_rewmerged","tas_itilick"];
+            % mouse_names = ["G12","G15","G17","G19","G21","G22","G23","G24"];
+            % plot_phase_comps = {...
+            %     {{"cue1late_cue1early",1,1;"cue1late_cue1early",2,2;},{"cue2late_cue2early",1,1;"cue2late_cue2early",2,2;},};...
+            %     {{"cue1LEDomi_cue1late",1,2;"cue1LEDomi_cue1late",2,1;},{"cue1LEDomi_cue1late",1,2;"cue1LEDomi_cue1late",3,1;},{"cue1LEDomi_cue1late",2,1;"cue1LEDomi_cue1late",3,1;},};...
+            %     {{"cue2Toneomi_cue2late",1,2;"cue2Toneomi_cue2late",2,1;},{"cue2Toneomi_cue2late",1,2;"cue2Toneomi_cue2late",3,1;},{"cue2Toneomi_cue2late",2,1;"cue2Toneomi_cue2late",3,1;},};...
+            %     {{"cue1late_cue1early",1,1;"cue2late_cue2early",1,1;},{"cue1late_cue1early",2,2;"cue2late_cue2early",2,2;},{"cue1late_cue1early",3,1;"cue2late_cue2early",3,1;}};...
+            %     {{"cue1LEDomi_cue1late",1,2;"cue2Toneomi_cue2late",1,2;},{"cue1LEDomi_cue1late",2,1;"cue2Toneomi_cue2late",2,1;},{"cue1LEDomi_cue1late",3,1;"cue2Toneomi_cue2late",3,1;},};...
+            %     };
+            % phase_tags = {...
+            %     {{"cue1_early_pk";"cue2_early_pk";},{"cue1_dip";"cue2_dip";},};...
+            %     {{"cue1_pk1";"cue1_pk2";"cue1_dp3";},{"cue1_dp1";"cue1_re2";"cue1_re3";},};...
+            %     {{"cue2_pk1";"cue2_pk2";"cue2_dp3";},{"cue2_dp1";"cue2_re2";"cue2_re3";},};...
+            %     {{"cue1_pk";"cue1_dip";"cue1_re";},{"cue2_pk";"cue2_dip";"cue2_re"},};...
+            %     {{"cue1_pk";"cue1_dip";"cue1_re";},{"cue2_pk";"cue2_dip";"cue2_re"},};...
+            %     };
+            % phase_names_tags = [...
+            %     "cue_learning",...
+            %     "cue1_extinction",...
+            %     "cue2_extinction",...
+            %     "cue_learning_1vs2",...
+            %     "cue_extinction_1vs2",...
+            %     ];
+
+            save_name = char(save_name);
+            tabular_sheet_name = '';
+
+            ranksum_alpha = 0.01;
+            ip = inputParser;
+            ip.addParameter("ranksum_alpha",0.01)
+            ip.addParameter("tabular_sheet_name",'')
+            ip.parse(varargin{:});
+            for j=fields(ip.Results)'
+                eval([j{1} '=ip.Results.' j{1} ';']);
+            end
+            if isempty(tabular_sheet_name)
+                tabular_sheet_name = save_name;
+            end
+
+            ct_table = readtable([cf,'raw_data\CT_across_GXX_mice.xlsx']);
+            switch plot_tag
+                case "tas_normal"
+                    this_tas = load([cf,'processed_and_organized_data\tri_avg_single_filtered_rebase_rew_consump.mat']);
+                case "tas_rewmerged"
+                    this_tas = load([cf,'processed_and_organized_data\tri_avg_single_filtered_rebase_rew_consump_rew_merged.mat']);
+                case "tas_itilick"
+                    this_tas = load([cf,'processed_and_organized_data\ITI_licking_tri_avg_single_filtered.mat']);
+                    if ~contains(string(varargin(1:2:end)),"ranksum_alpha")
+                        ranksum_alpha = 0.025;
+                    end
+            end
+            comp_tag = ["pk","dp","re"]; posneg_tag = ["pos","neg"];
+
+            % build data first
+            across_data = struct; % store diff and sig for both cue in this struct
+            tmp = cat(1,plot_phase_comps{:});
+            plot_phases_combined = unique([tmp{:,1}]);
+            for p_i = 1:length(plot_phases_combined)
+                phase_name = strsplit(plot_phases_combined(p_i),"_");
+                phase_name_tag = strjoin(phase_name,"_");
+                if contains(phase_name(1),"ITI")
+                    tmp = char(phase_name(1)); phase_name(1) = string(tmp(4:end));
+                    tmp = char(phase_name(2)); phase_name(2) = string(tmp(4:end));
+                end
+
+                for m = mouse_names
+                    this_table = ct_table(ct_table{:,"mouse_name"}==m,:);
+            
+                    tmp = getfield(this_tas,phase_name(1),m,"mu_location_value");
+                    mu_1 = tmp(:,:,1);
+                    single_1 = num2cell(getfield(this_tas,phase_name(1),m,"single_values"),3);
+                    sig_1 = getfield(this_tas,phase_name(1),m,"mu_location_value_significance");
+            
+                    tmp = getfield(this_tas,phase_name(2),m,"mu_location_value");
+                    mu_2 = tmp(:,:,1);
+                    single_2 = num2cell(getfield(this_tas,phase_name(2),m,"single_values"),3);
+                    sig_2 = getfield(this_tas,phase_name(2),m,"mu_location_value_significance");
+                    in_striatum_bit = logical(this_table{:,"significance"});
+
+                    % get diff
+                    tmp = diff_phase_ranksum(mu_1,sig_1,single_1,mu_2,sig_2,single_2,in_striatum_bit);
+                    across_data.(phase_name_tag).(m) = tmp;
+                end
+            end
+
+            % test gradient
+            gradient_tables = [];
+            nc = size(plot_phase_comps,2);
+            for compi=1:nc
+                this_phase = plot_phase_comps{compi};
+                for m = mouse_names
+                    this_ct = ct_table(ct_table.significance==1 & contains(ct_table.mouse_name,m),:);
+                    gradient_table = table(Size=[7,3],VariableType=repmat("double",[1,3]),...
+                        RowNames= m+" "+[phase_tags{1}{compi}+[" mean"," sem"," p"],phase_tags{2}{compi}+[" mean"," sem"," p"], phase_tags{1}{compi}+" vs "+phase_tags{2}{compi}+" p"],...
+                        VariableNames=["AP","ML","DV",]);
+                    
+                    APMLDV_coef = [];
+                    APMLDV_se = [];
+                    APMLDV_sig = [];
+                    test_value = [];
+                    for pi = 1:size(this_phase,1)
+                        phase_name_tag = this_phase{pi,1};
+                        phase_name_comp = this_phase{pi,2};
+                        tmp = across_data.(phase_name_tag).(m).included_bit;
+                        this_value_1 = across_data.(phase_name_tag).(m).diff_mu(tmp,phase_name_comp)';
+                        % get gradient
+                        %   set specific gradient direction
+                        switch phase_names_tags
+                            case "cue1_extinction"
+                                if phase_name_comp == 1
+                                    tmp_mdl = -this_value_1;
+                                else
+                                    tmp_mdl = this_value_1;
+                                end
+                            case "cue2_extinction"
+                                if phase_name_comp == 1
+                                    tmp_mdl = -this_value_1;
+                                else
+                                    tmp_mdl = this_value_1;
+                                end
+                            otherwise
+                                if phase_name_comp ~= 2
+                                    tmp_mdl = -this_value_1;
+                                else
+                                    tmp_mdl = this_value_1;
+                                end
+                        end
+                        lme_mdl = common_plot_functions.lme_3Dgradient(tmp_mdl,this_ct);
+                        APMLDV_coef = cat(1,APMLDV_coef,double(lme_mdl.Coefficients(2:4,2))');
+                        APMLDV_se = cat(1,APMLDV_se,double(lme_mdl.Coefficients(2:4,3))');
+                        APMLDV_sig = cat(1,APMLDV_sig,double(lme_mdl.Coefficients(2:4,6))');
+                        test_value = cat(2,test_value,tmp_mdl');
+                    end
+                    gradient_table{1:6,:} = [APMLDV_coef(1,:);APMLDV_se(1,:);APMLDV_sig(1,:);APMLDV_coef(2,:);APMLDV_se(2,:);APMLDV_sig(2,:)];
+                    gradient_tables = cat(1,gradient_tables,gradient_table);
+                end
+                writetable(gradient_table,[cf,'tabular_data_of_figures_autogenerated.xlsx'],Sheet=strjoin([tabular_sheet_name,phase_names_tags,string(compi)],"_"),WriteMode="overwritesheet",WriteRowNames=true);
+            end
+            
+            % helper function
+            function diff_struct = diff_phase_ranksum(mu1,sig1,single1,mu2,sig2,single2,in_striatum_bit)
+                mu1(~sig1) = nan; mu2(~sig2) = nan;
+                single1(~sig1) = cellfun(@(x) nan(size(x)),single1(~sig1),UniformOutput=false);
+                single2(~sig2) = cellfun(@(x) nan(size(x)),single2(~sig2),UniformOutput=false);
+                
+                this_value = common_functions.nan_minus(mu1,mu2);
+                this_ranksum_p = common_functions.nan_ranksum_cell(single1,single2);
+                diff_struct.included_bit = in_striatum_bit;
+                diff_struct.diff_mu = this_value';
+                diff_struct.ranksum_p = this_ranksum_p';
+            end
+        end
+
         function [this_plot,imagesc_data,interp_f,hotzone_hull,hotzone_com] = interp_scatter_3d(plot_ax,values,fib_loc_ori,varargin)
             interp_method = ["interp","3dconv"];
 
